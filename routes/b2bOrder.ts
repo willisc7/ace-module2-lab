@@ -13,10 +13,69 @@ import { challenges } from '../data/datacache'
 import * as security from '../lib/insecurity'
 import * as utils from '../lib/utils'
 
+function isMalicious (input: string): boolean {
+  // Normalize the input to catch obfuscated/concatenated bypasses.
+  // We remove:
+  // - all whitespace: \s
+  // - quotes: ' " `
+  // - string concatenation operators: +
+  // - array/object delimiters and separators: [ ] { } , : .
+  // - parentheses: ( )
+  // - backslashes: \
+  const normalized = input
+    .toLowerCase()
+    .replace(/[\s'"`+\[\]{},\:.\(\)\\]/g, '')
+
+  const forbiddenWords = [
+    'constructor',
+    'process',
+    'require',
+    'import',
+    'function',
+    'global',
+    '__proto__',
+    'prototype',
+    'this',
+    'mainmodule',
+    'exec',
+    'spawn',
+    'child_process',
+    'object',
+    'reflect',
+    'proxy',
+    'eval',
+    'symbol',
+    'string',
+    'fromcharcode',
+    'atob',
+    'btoa',
+    'buffer',
+    'textdecoder',
+    'textencoder'
+  ]
+
+  for (const word of forbiddenWords) {
+    if (normalized.includes(word)) {
+      return true
+    }
+  }
+
+  // Also check original input for backslash (for unicode/hex escape sequences)
+  if (input.includes('\\')) {
+    return true
+  }
+
+  return false
+}
+
 export function b2bOrder () {
   return ({ body }: Request, res: Response, next: NextFunction) => {
     if (utils.isChallengeEnabled(challenges.rceChallenge) || utils.isChallengeEnabled(challenges.rceOccupyChallenge)) {
       const orderLinesData = body.orderLinesData || ''
+      if (typeof orderLinesData !== 'string' || isMalicious(orderLinesData)) {
+        res.status(400).json({ status: 'error', data: 'Malicious activity detected.' })
+        return
+      }
       try {
         const sandbox = { safeEval, orderLinesData }
         vm.createContext(sandbox)

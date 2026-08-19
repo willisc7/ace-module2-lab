@@ -35,11 +35,41 @@ export function updateUserProfile () {
           req.body.username !== user.username
       })
 
+      // Secure Origin/Referer check to prevent CSRF
+      const origin = req.headers.origin
+      const referer = req.headers.referer
+
+      if (origin) {
+        try {
+          const originUrl = new URL(origin)
+          if (originUrl.hostname !== req.hostname) {
+            next(new Error('Blocked illegal activity: CSRF attempt detected'))
+            return
+          }
+        } catch (err) {
+          next(new Error('Blocked illegal activity: Invalid origin header'))
+          return
+        }
+      }
+
+      if (referer) {
+        try {
+          const refererUrl = new URL(referer)
+          if (refererUrl.hostname !== req.hostname) {
+            next(new Error('Blocked illegal activity: CSRF attempt detected'))
+            return
+          }
+        } catch (err) {
+          next(new Error('Blocked illegal activity: Invalid referer header'))
+          return
+        }
+      }
+
       const savedUser = await user.update({ username: req.body.username })
       const userWithStatus = utils.queryResultToJson(savedUser)
       const updatedToken = security.authorize(userWithStatus)
       security.authenticatedUsers.put(updatedToken, userWithStatus)
-      res.cookie('token', updatedToken)
+      res.cookie('token', updatedToken, { sameSite: 'lax' })
       res.location(process.env.BASE_PATH + '/profile')
       res.redirect(process.env.BASE_PATH + '/profile')
     } catch (error) {

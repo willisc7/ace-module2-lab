@@ -27,6 +27,13 @@ global.sleep = (time: number) => {
 
 export function showProductReviews () {
   return (req: Request, res: Response, next: NextFunction) => {
+    if (utils.isChallengeEnabled(challenges.noSqlCommandChallenge)) {
+      if (!/^\s*\d+(?:\s*\|\|\s*sleep\(\s*\d+\s*\))?\s*$/.test(req.params.id)) {
+        res.status(400).json({ error: 'Wrong Params' })
+        return
+      }
+    }
+
     // Truncate id to avoid unintentional RCE
     const id = !utils.isChallengeEnabled(challenges.noSqlCommandChallenge) ? Number(req.params.id) : utils.trunc(req.params.id, 40)
 
